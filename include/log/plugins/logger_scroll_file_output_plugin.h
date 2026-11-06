@@ -13,7 +13,11 @@
 #include <log/detail/logger_cfgfn.h>
 #include <log/detail/logger_xprintf.h>
 
+#include <log/platform/platform.h>
+
 #include <fstream>
+#include <map>
+#include <vector>
 
 #define LOGGER_HAVE_BUILTIN_SCROLL_FILE_OUTPUT_PLUGIN  1
 
@@ -25,6 +29,7 @@ public:
 
   logger_scroll_file_output_plugin(const char* output_name = NULL)
     : current_file_size_(0)
+    , pending_run_scroll_(false)
     , name_(output_name == NULL ? std::string() : output_name)
     , logger_(nullptr) {
   }
@@ -71,9 +76,10 @@ public:
     }
 
     if (prev_full_log_file_path != config_.full_log_file_path_) {
-//#if !LOG_ANDROID_SYSLOG
-      scroll_files(config_.scroll_file_every_run_);
-//#endif
+      // the run rotation happens once, right before the first write to the new file
+      close();
+      current_file_size_ = 0;
+      pending_run_scroll_ = config_.scroll_file_every_run_;
     }
   }
 
@@ -90,8 +96,14 @@ public:
     str += what + std::string("\n");
 
 #if LOG_ANDROID_SYSLOG
-    __android_log_write(ANDROID_LOG_INFO, "LOGGER", str.c_str());
+    // copy every file line to logcat
+    detail::platform::debug_output(str.c_str());
 #endif  // LOG_ANDROID_SYSLOG
+
+    if (pending_run_scroll_) {
+      pending_run_scroll_ = false;
+      scroll_files(true);
+    }
 
     if (!stream_.is_open()) {
       stream_.open(config_.full_log_file_path_.c_str(), std::ios::app);
@@ -182,52 +194,21 @@ protected:
 
       current_file_size_ = 0;
 
-#ifdef LOG_PLATFORM_WINDOWS
-      WIN32_FIND_DATAA find_data;
+      // rotated copies are "<log file name>.<index>", index starts at 1
+      const std::string prefix = config_.log_file_name_ + ".";
+      std::vector<std::string> names;
+      detail::platform::list_directory(config_.log_path_, names);
 
-      std::string mask = config_.full_log_file_path_ + ".*";
-      HANDLE find_handle = FindFirstFileA(mask.c_str(), &find_data);
+      for (size_t i = 0; i < names.size(); i++) {
+        const std::string& name = names[i];
+        if (name.size() <= prefix.size() || name.compare(0, prefix.size(), prefix) != 0) continue;
 
-      if (find_handle != INVALID_HANDLE_VALUE) {
-        do {
-          std::string name = find_data.cFileName;
-          int index = get_log_file_index(name);
+        int index = get_log_file_index(name);
+        if (index <= 0) continue;
 
-          if (index > max_index) max_index = index;
-
-          if (index >= 0) {
-            log_files.insert(std::pair<int, std::string>(index, name));
-          }
-
-        } while (FindNextFileA(find_handle, &find_data));
-
-        FindClose(find_handle);
+        if (index > max_index) max_index = index;
+        log_files.insert(std::pair<int, std::string>(index, name));
       }
-
-#else   // LOG_PLATFORM_WINDOWS
-
-      std::string find_pattern = config_.log_file_name_ + ".*";
-
-      DIR* dir_obj = opendir(config_.log_path_.c_str());
-      if (dir_obj) {
-        struct dirent* file_obj = NULL;
-
-        while (NULL != (file_obj = readdir(dir_obj))) {
-          int ret =
-            fnmatch(find_pattern.c_str(), file_obj->d_name, FNM_PATHNAME | FNM_PERIOD);
-          if (ret == 0) {
-            int index = get_log_file_index(file_obj->d_name);
-
-            if (index > max_index) max_index = index;
-
-            if (index) {
-              log_files.insert(std::pair<int, std::string>(index, file_obj->d_name));
-            }
-          }
-        }
-        closedir(dir_obj);
-      }
-#endif  // LOG_PLATFORM_WINDOWS
 
       if (stream_.is_open()) {
         stream_.flush();
@@ -295,6 +276,7 @@ private:
 //#endif
 
   int current_file_size_;
+  bool pending_run_scroll_;
   std::string name_;
   logger_interface* logger_;
 };

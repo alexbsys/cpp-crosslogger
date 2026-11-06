@@ -563,6 +563,12 @@ static int LOG_CDECL xbuff_printf_args(char** outptr, int out_chars_count,
         num_buf[buf_idx++] = digit + '0';
     } while (continue_process && buf_idx < sizeof(num_buf));
 
+    /* Integer precision is the minimum number of digits: "%.4X" of 0x1A is "001A" */
+    if (!(flags & kFloatFlag) && str_precision > 0) {
+      while ((int)buf_idx < str_precision && buf_idx < sizeof(num_buf))
+        num_buf[buf_idx++] = '0';
+    }
+
     /* Add sign if needed */
     if ((flags & kSignFlag) && buf_idx < sizeof(num_buf))
       num_buf[buf_idx++] = '-';

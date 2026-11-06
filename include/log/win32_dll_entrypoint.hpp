@@ -35,7 +35,7 @@ BOOL APIENTRY DllMain(
         LOG_SET_CONFIG_PARAM("IniFilePaths", ini_file_paths.c_str());
 
         LOG_RELOAD_CONFIG();
-        LOG_INFO(LOGTAG "%s DLL attached (%.8X)", modname.c_str(), hModule);
+        LOG_TEXT(LOGGER_VERBOSE_INFO, LOGTAG "%s DLL attached (%.8X)", modname.c_str(), hModule);
         break;
       }
     case DLL_THREAD_ATTACH:
@@ -44,7 +44,7 @@ BOOL APIENTRY DllMain(
         break;
     case DLL_PROCESS_DETACH: {
         std::string modname = GetModuleFileName(hModule);
-        LOG_INFO(LOGTAG "%s DLL detached (%.8X)", modname.c_str(), hModule);
+        LOG_TEXT(LOGGER_VERBOSE_INFO, LOGTAG "%s DLL detached (%.8X)", modname.c_str(), hModule);
         break;
 
       }

@@ -1,0 +1,100 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  platform-ifdefs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/check_platform_ifdefs.py
+
+  tests:
+    name: tests (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-gcc
+            os: ubuntu-latest
+            cc: gcc
+            cxx: g++
+          - name: linux-clang
+            os: ubuntu-latest
+            cc: clang
+            cxx: clang++
+          - name: windows-msvc
+            os: windows-latest
+          - name: macos
+            os: macos-latest
+    runs-on: ${{ matrix.os }}
+    env:
+      CC: ${{ matrix.cc }}
+      CXX: ${{ matrix.cxx }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCPPCROSSLOGGER_ENABLE_SAMPLES=OFF
+      - name: Build
+        run: cmake --build build --config Release --parallel 4
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure --timeout 300
+
+  sanitizers:
+    name: sanitizers (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: address-undefined
+            flags: -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined
+          - name: thread
+            flags: -fsanitize=thread
+    runs-on: ubuntu-latest
+    env:
+      TSAN_OPTIONS: halt_on_error=1 second_deadlock_stack=1 suppressions=${{ github.workspace }}/tests/tsan.supp
+    steps:
+      - uses: actions/checkout@v4
+      - name: Allow ThreadSanitizer memory layout
+        run: sudo sysctl vm.mmap_rnd_bits=28
+      - name: Configure
+        run: >
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCPPCROSSLOGGER_ENABLE_SAMPLES=OFF
+          "-DCMAKE_C_FLAGS=${{ matrix.flags }}" "-DCMAKE_CXX_FLAGS=${{ matrix.flags }}"
+          "-DCMAKE_EXE_LINKER_FLAGS=${{ matrix.flags }}" "-DCMAKE_SHARED_LINKER_FLAGS=${{ matrix.flags }}"
+          "-DCMAKE_MODULE_LINKER_FLAGS=${{ matrix.flags }}"
+      - name: Build
+        run: cmake --build build --parallel 4
+      - name: Test
+        run: ctest --test-dir build --output-on-failure --timeout 600
+
+  consumers:
+    name: consumers (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: add_subdirectory, inproc
+        shell: bash
+        run: |
+          cmake -S tests/consumer/subdirectory -B build/sub -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/sub --config Release
+          ctest --test-dir build/sub -C Release --output-on-failure
+      - name: find_package after install
+        shell: bash
+        run: |
+          cmake --install build/sub/crosslogger --config Release --prefix "$PWD/build/inst"
+          cmake -S tests/consumer/package -B build/pkg -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$PWD/build/inst"
+          cmake --build build/pkg --config Release
+          ctest --test-dir build/pkg -C Release --output-on-failure
+      - name: add_subdirectory, dll
+        shell: bash
+        run: |
+          cmake -S tests/consumer/dll -B build/dll -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/dll --config Release
+          ctest --test-dir build/dll -C Release --output-on-failure

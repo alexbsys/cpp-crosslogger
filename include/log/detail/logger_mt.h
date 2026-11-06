@@ -121,41 +121,38 @@ static int atomic_compare_exchange(long volatile* variable, long new_val, long* 
 
 #elif LOG_ATOMIC_IMPL==LOG_ATOMIC_IMPL_CXX11 /*end of LOG_CPP_X11*/
 // C++11 implementation
+// all variants return the new value from increment/decrement and the old one from exchange
 static long atomic_increment(std::atomic<long>* variable) {
-  return (*variable)++;
+  return ++(*variable);
 }
 
 static long atomic_decrement(std::atomic<long>* variable) {
-  return (*variable)--;
+  return --(*variable);
 }
 
 static long atomic_exchange(std::atomic<long>* variable, long new_val) {
   return (*variable).exchange(new_val);
 }
 
-static bool atomic_compare_exchange(std::atomic<long>* variable, long new_val, long expected_val) {
-  return (*variable).compare_exchange_weak(expected_val, new_val);
+static bool atomic_compare_exchange(std::atomic<long>* variable, long new_val, long* expected_val) {
+  return (*variable).compare_exchange_strong(*expected_val, new_val);
 }
 
 #elif LOG_ATOMIC_IMPL==LOG_ATOMIC_IMPL_NOATOMIC /*end of LOG_ATOMIC_IMPL==LOG_ATOMIC_IMPL_CXX11*/
-/* NO ATOMIC SUPPORT, JUST EMULATE OPERATIONS */
-#pragma warning("Atomic operations are not supported!")
+// single core targets without atomic instructions
 
 static long atomic_increment(long volatile* variable) {
-  long old_val = *variable;
-  *variable++;
-  return old_val;
+  return ++(*variable);
 }
 
 static long atomic_decrement(long volatile* variable) {
-  long old_val = *variable;
-  *variable--;
-  return old_val;
+  return --(*variable);
 }
 
 static long atomic_exchange(long volatile* variable, long new_val) {
   long old_val = *variable;
-  return *variable;
+  *variable = new_val;
+  return old_val;
 }
 
 static bool atomic_compare_exchange(long volatile* variable, long new_val, long* expected_val) {

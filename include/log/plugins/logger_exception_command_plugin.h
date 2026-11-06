@@ -2,9 +2,13 @@
 #ifndef LOGGER_EXCEPTION_COMMAND_PLUGIN
 #define LOGGER_EXCEPTION_COMMAND_PLUGIN
 
-#include "logger_config.h"
-#include "logger_interfaces.h"
+#include <log/logger_config.h>
+#include <log/logger_interfaces.h>
+#include <exception>
 #include <sstream>
+#if LOG_RTTI_ENABLED
+#include <typeinfo>
+#endif /*LOG_RTTI_ENABLED*/
 
 namespace logging {
 

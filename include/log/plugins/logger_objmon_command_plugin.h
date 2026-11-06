@@ -136,11 +136,7 @@ protected:
 
     std::string stacktrace;
     if (use_stacktrace_) {
-#ifdef LOG_PLATFORM_WINDOWS
       detail::runtime_debugging::get_current_stack_trace_string(&stacktrace, &config_sym_path_, 3);
-#else /*LOG_PLATFORM_WINDOWS*/
-      detail::runtime_debugging::get_current_stack_trace_string(&stacktrace, 3);
-#endif /*LOG_PLATFORM_WINDOWS*/
     }
 
     obj_info_type obj_info;

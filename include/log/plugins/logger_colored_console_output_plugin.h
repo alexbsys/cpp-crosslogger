@@ -10,6 +10,9 @@
 
 #include <log/detail/logger_utils.h>
 #include <log/detail/logger_cfgfn.h>
+#include <log/platform/platform.h>
+
+#include <stdio.h>
 
 #define LOGGER_HAVE_COLORED_CONSOLE_OUTPUT_PLUGIN  1
 
@@ -40,57 +43,19 @@ public:
   * \brief    write method. Called every write to file operation
   */
   virtual void write(int verb_level, const std::string& hdr, const std::string& what) LOG_METHOD_OVERRIDE {
-    int default_color = get_console_text_color();
-    int color = default_color;
-
-    switch (verb_level) {
-    case LOGGER_VERBOSE_INFO:  color = 15; break;
-    case LOGGER_VERBOSE_DEBUG: color = 2; break;
-    case LOGGER_VERBOSE_WARNING: color = 14; break;
-    case LOGGER_VERBOSE_ERROR: color = 4; break;
-    case LOGGER_VERBOSE_FATAL: color = 12; break;
-    }
-
-    set_console_text_color(color);
-
     std::string str = hdr;
     if (hdr.size()) str.append(" ");
     str += what + std::string("\n");
 
-    printf("%s", str.c_str());
-    set_console_text_color(default_color);
+    detail::platform::console_write(verb_level, str);
   }
 
   void flush(bool wait_ack) LOG_METHOD_OVERRIDE {
     (void)wait_ack;
+    fflush(stdout);
   }
 
   void close() LOG_METHOD_OVERRIDE {
-  }
-
-private:
-  int get_console_text_color() {
-#ifdef LOG_PLATFORM_WINDOWS
-    HANDLE hConsole = GetStdHandle(STD_OUTPUT_HANDLE);
-    CONSOLE_SCREEN_BUFFER_INFO consoleInfo;
-    WORD saved_attributes;
-
-    /* Save current attributes */
-    GetConsoleScreenBufferInfo(hConsole, &consoleInfo);
-    saved_attributes = consoleInfo.wAttributes;
-
-    return saved_attributes;
-#else /*LOG_PLATFORM_WINDOWS*/
-    return 0;
-#endif /*LOG_PLATFORM_WINDOWS*/
-  }
-
-  void set_console_text_color(int color) {
-    (void)color;
-#ifdef LOG_PLATFORM_WINDOWS
-    HANDLE hConsole = GetStdHandle(STD_OUTPUT_HANDLE);
-    SetConsoleTextAttribute(hConsole, static_cast<WORD>(color));
-#endif /*LOG_PLATFORM_WINDOWS*/
   }
 
 protected:

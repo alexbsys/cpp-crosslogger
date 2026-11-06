@@ -2,11 +2,12 @@
 #ifndef LOGGER_USER_PLUGIN_HEADER
 #define LOGGER_USER_PLUGIN_HEADER
 
-#include "logger_config.h"
-#include "logger_interfaces.h"
+#include <log/logger_config.h>
+#include <log/logger_interfaces.h>
 
 #include "logger_user_plugin_api.h"
 
+#include <cstring>
 #include <sstream>
 #include <vector>
 
@@ -88,11 +89,15 @@ private:
   logger_user_command_plugin_callbacks_type callbacks_;
 };
 
-class logger_user_command_plugin_factory : public logger_plugin_default_factory<logger_user_command_plugin> {
+class logger_user_command_plugin_factory : public logger_plugin_factory_interface {
 public:
   logger_user_command_plugin_factory(const char* type_name, int* cmds_ids, int cmds_ids_length,
     const logger_user_command_plugin_callbacks_type* callbacks)
-    : logger_plugin_default_factory<logger_user_command_plugin>(type_name ? type_name : "", kLogPluginTypeCommand) {
+    : type_name_(type_name ? type_name : "") {
+    memset(&callbacks_, 0, sizeof(callbacks_));
+    if (callbacks)
+      callbacks_ = *callbacks;
+
     if (cmds_ids) {
       for (int i = 0; i < cmds_ids_length; i++)
         cmds_ids_.push_back(cmds_ids[i]);
@@ -100,6 +105,9 @@ public:
   }
 
   virtual ~logger_user_command_plugin_factory() LOG_METHOD_OVERRIDE {}
+
+  int plugin_type() const LOG_METHOD_OVERRIDE { return kLogPluginTypeCommand; }
+  const char* type() const LOG_METHOD_OVERRIDE { return type_name_.c_str(); }
 
   virtual logging::shared_ptr<logger_plugin_interface> create(const char* name) LOG_METHOD_OVERRIDE {
     if (!callbacks_.plugin_create_callback)
@@ -114,6 +122,7 @@ public:
   }
 
 private:
+  std::string type_name_;
   logger_user_command_plugin_callbacks_type callbacks_;
   std::vector<int> cmds_ids_;
 };

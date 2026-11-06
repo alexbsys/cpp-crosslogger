@@ -4,6 +4,7 @@
 
 #include <log/logger_config.h>
 #include <log/logger_interfaces.h>
+#include <new>
 #include <sstream>
 
 #if LOG_ENABLED
@@ -11,6 +12,7 @@
 #include "logger_ini_config_plugin.h"
 #include "logger_scroll_file_output_plugin.h"
 #include "logger_binary_command_plugin.h"
+#include "logger_exception_command_plugin.h"
 #include "logger_objmon_command_plugin.h"
 #include "logger_colored_console_output_plugin.h"
 #include "logger_win_config_macro_plugin.h"
@@ -28,9 +30,7 @@
 #include "logger_stacktrace_command_plugin.h"
 #endif /*LOG_AUTO_DEBUGGING*/
 
-#ifdef LOG_PLATFORM_WINDOWS
 #include "logger_win_registry_config_plugin.h"
-#endif /*LOG_PLATFORM_WINDOWS*/
 
 namespace logging {
 
@@ -39,6 +39,7 @@ public:
   logger_register_builtin_plugin(const char* name = NULL) : plugin_name_(name ? name : "") {
     plugin_factories_.push_back(new logger_scroll_file_output_plugin_factory());
     plugin_factories_.push_back(new logger_binary_command_plugin_factory());
+    plugin_factories_.push_back(new logger_exception_command_plugin_factory());
     plugin_factories_.push_back(new logger_ini_config_plugin_factory());
 
 
@@ -55,10 +56,7 @@ public:
     plugin_factories_.push_back(new logger_stacktrace_command_plugin_factory());
 #endif /*LOG_AUTO_DEBUGGING*/
 
-#ifdef LOG_PLATFORM_WINDOWS
     plugin_factories_.push_back(new logger_win_registry_config_plugin_factory());
-#endif /*LOG_PLATFORM_WINDOWS*/
-
   }
 
   virtual ~logger_register_builtin_plugin() LOG_METHOD_OVERRIDE {
@@ -99,6 +97,18 @@ public:
     : logger_plugin_default_factory<logger_register_builtin_plugin>("builtin", kLogPluginTypeBehavior) {}
   virtual ~logger_register_builtin_plugin_factory() LOG_METHOD_OVERRIDE {}
 };
+
+/**
+ * This module's builtin factory. It lives in static storage and is never
+ * destroyed: no heap block for leak reports, and still valid for a logger
+ * that outlives the module's static destruction.
+ */
+LOG_MODULE_LOCAL inline logger_plugin_factory_interface* builtin_plugin_factory() {
+  alignas(logger_register_builtin_plugin_factory) static unsigned char storage[sizeof(
+      logger_register_builtin_plugin_factory)];
+  static logger_register_builtin_plugin_factory* factory = new (storage) logger_register_builtin_plugin_factory();
+  return factory;
+}
 
 }//namespace logging
 

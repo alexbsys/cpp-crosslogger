@@ -91,9 +91,16 @@
 
 #include <log/detail/logger_utils.h>
 #include <log/detail/logger_impl.h>
+#include <log/core/owner.h>
 
 namespace logging {
+#if LOG_SHARED
+// Each binary has its own; sharing goes through the shared page, not through
+// ELF symbol interposition.
+extern LOG_MODULE_LOCAL logger_singleton_interface<logger_interface>* _logger;
+#else  // LOG_SHARED
 extern logger_singleton_interface<logger_interface>* _logger;
+#endif  // LOG_SHARED
 };  // namespace logging
 
 #else  // defined(__cplusplus) && (!LOG_USE_DLL || defined(LOG_THIS_IS_DLL))

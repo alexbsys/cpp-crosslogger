@@ -50,14 +50,11 @@ namespace logging {
         i++) {
         const module_entry_t& mod_entry = *i;
 
-#ifdef LOG_PLATFORM_64BIT
-        sstream << str::stringformat("0x%.8X%.8X", static_cast<uint32_t>(mod_entry.base_address >> 32),
-          mod_entry.base_address) << "\t";
-#endif  // LOG_PLATFORM_64BIT
-
-#ifdef LOG_PLATFORM_32BIT
-        sstream << str::stringformat("0x%.8X", mod_entry.base_address) << "\t";
-#endif  // LOG_PLATFORM_32BIT
+        if (sizeof(void*) > 4)
+          sstream << str::stringformat("0x%.8X%.8X", static_cast<uint32_t>(static_cast<uint64_t>(mod_entry.base_address) >> 32),
+                                       static_cast<uint32_t>(mod_entry.base_address)) << "\t";
+        else
+          sstream << str::stringformat("0x%.8X", static_cast<uint32_t>(mod_entry.base_address)) << "\t";
 
         sstream << mod_entry.size << "\t" << mod_entry.module_name.c_str() << "\t";
         sstream << mod_entry.image_name.c_str() << "\t";

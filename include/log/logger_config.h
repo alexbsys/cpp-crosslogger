@@ -53,6 +53,12 @@
   "$(EXEFILENAME).log.ini;$(CURRENTDIR)/$(MODULEFILENAME).log.ini"
 #endif  // LOG_DEFAULT_INI_PATHS
 
+/// Environment variable with "key=value;key=value" configuration, between config
+/// plugins (INI, registry) and values set from code. "" disables it.
+#ifndef LOG_CONFIG_ENV
+#define LOG_CONFIG_ENV "CROSSLOGGER_CONFIG"
+#endif  // LOG_CONFIG_ENV
+
 #ifndef LOG_REGISTRY_DEFAULT_KEY
 #define LOG_REGISTRY_DEFAULT_KEY "HKCU\\Software\\$(EXEFILENAME)\\Logging"
 #endif  // LOG_REGISTRY_DEFAULT_KEY
@@ -172,21 +178,45 @@
 #endif  // LOG_USE_SEH
 
 
-/// Multithreaded logger overflow messages and behavior
-#if LOG_MULTITHREADED
-///    Message buffer max depth (overflow control)
+/// Multithreaded logger: max records waiting for the writer thread, 0 - unlimited
+#ifndef LOG_MULTITHREADED_MAX_BUFFERED_MESSAGES
 #define LOG_MULTITHREADED_MAX_BUFFERED_MESSAGES    1024
-///    Behavior on overflow
-///       Stop caller thread until log process all buffered messages
+#endif  // LOG_MULTITHREADED_MAX_BUFFERED_MESSAGES
+
+/// Multithreaded logger overflow behavior: 1 - callers wait for the writer thread,
+/// 0 - the oldest records are dropped
+#ifndef LOG_MULTITHREADED_STOP_CALLER_ON_OVERFLOW
 #define LOG_MULTITHREADED_STOP_CALLER_ON_OVERFLOW  1
-#endif /*LOG_MULTITHREADED*/
+#endif  // LOG_MULTITHREADED_STOP_CALLER_ON_OVERFLOW
+
+/// LOGGER_VERBOSE_OPTIMAL includes debug records: debug builds and Android
+#ifndef LOG_OPTIMAL_INCLUDES_DEBUG
+#if defined(_DEBUG) || defined(LOG_PLATFORM_ANDROID)
+#define LOG_OPTIMAL_INCLUDES_DEBUG 1
+#else  // _DEBUG || LOG_PLATFORM_ANDROID
+#define LOG_OPTIMAL_INCLUDES_DEBUG 0
+#endif  // _DEBUG || LOG_PLATFORM_ANDROID
+#endif  // LOG_OPTIMAL_INCLUDES_DEBUG
+
+/// How LOG_DEBUG..LOG_FATAL take a tag, per translation unit:
+///   0 - glued literal:     #define LOGTAG "NET " ... LOG_DEBUG(LOGTAG "connected %d", fd)
+///   1 - separate argument: LOG_DEBUG(TAG, "connected %d", fd), TAG may be any const char*;
+///       the record is "<tag><LOG_TAG_SEPARATOR><text>", NULL or "" tag means no prefix
+#ifndef LOG_TAG_STYLE
+#define LOG_TAG_STYLE 0
+#endif  // LOG_TAG_STYLE
+
+#ifndef LOG_TAG_SEPARATOR
+#define LOG_TAG_SEPARATOR " "
+#endif  // LOG_TAG_SEPARATOR
 
 
+/// Log only in debug builds (_DEBUG or DEBUG defined)
 #if LOG_ONLY_DEBUG
-#ifdef DEBUG
+#if !defined(_DEBUG) && !defined(DEBUG)
 #undef LOG_ENABLED
 #define LOG_ENABLED 0
-#endif  // DEBUG
+#endif  // !_DEBUG && !DEBUG
 #endif  // LOG_ONLY_DEBUG
 
 

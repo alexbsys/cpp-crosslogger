@@ -32,11 +32,11 @@ namespace logging {
     logger_verbose_warning | logger_verbose_info,
     logger_verbose_mute = 0,
 
-#if defined(_DEBUG) || defined(LOG_PLATFORM_ANDROID)
+#if LOG_OPTIMAL_INCLUDES_DEBUG
     logger_verbose_optimal = logger_verbose_normal | logger_verbose_debug
-#else   //_DEBUG
+#else   // LOG_OPTIMAL_INCLUDES_DEBUG
     logger_verbose_optimal = logger_verbose_normal
-#endif  //_DEBUG
+#endif  // LOG_OPTIMAL_INCLUDES_DEBUG
   }; //enum logger_verbose_level
 
 #if defined(LOG_CPP) && (!LOG_USE_DLL || defined(LOG_THIS_IS_DLL))

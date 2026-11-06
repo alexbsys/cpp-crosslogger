@@ -47,6 +47,9 @@
 #define LOG_STACKTRACE_FATAL
 
 #define DEFINE_LOGGER(on_create_fn)
+#define DEFINE_LOGGER_DEFAULT()
+#define DEFINE_LOGGER_OWNER(on_create_fn)
+#define DEFINE_LOGGER_OWNER_DEFAULT()
 
 #define LOG_SET_VERBOSE_LEVEL(l)
 #define LOG_SET_REG_CONFIG_PATH(p)
@@ -98,6 +101,8 @@
 #else //LOG_USE_MODULEDEFINITION
 #define LOG_GET_CALLER_ADDR 0L
 #endif  // LOG_USE_MODULEDEFINITION
+
+#include "logger_tag.h"
 
 #if defined(LOG_CPP) && (!LOG_USE_DLL || defined(LOG_THIS_IS_DLL))
 // Logger inproc implementation
@@ -258,7 +263,7 @@
   LOGOBJ_SET_CONFIG_PARAM(LOGOBJ_GET_DEFAULT_LOGGER(), (name), (value))
 
 #define LOG_GET_CONFIG_PARAM(name, buf, size) \
-  LOGOBJ_GET_CONFIG_PARAM(LOGOBJ_GET_DEFAULT_LOGGER(), (buf), (size))
+  LOGOBJ_GET_CONFIG_PARAM(LOGOBJ_GET_DEFAULT_LOGGER(), (name), (buf), (size))
 
 #define LOG_FLUSH() \
   LOGOBJ_FLUSH(LOGOBJ_GET_DEFAULT_LOGGER())
@@ -266,6 +271,17 @@
 #define LOG_SHUTDOWN() \
   LOGOBJ_SHUTDOWN()
 
+#if LOG_TAG_STYLE
+// LOG_DEBUG(tag, format, ...), see LOG_TAG_STYLE
+#define LOG_TEXT_TAGGED(v, tag, ...) \
+  LOGOBJ_TEXT_TAGGED(LOGOBJ_GET_DEFAULT_LOGGER(), (v), (tag), __VA_ARGS__)
+
+#define LOG_INFO(tag, ...) LOG_TEXT_TAGGED(LOGGER_VERBOSE_INFO, (tag), __VA_ARGS__)
+#define LOG_DEBUG(tag, ...) LOG_TEXT_TAGGED(LOGGER_VERBOSE_DEBUG, (tag), __VA_ARGS__)
+#define LOG_WARNING(tag, ...) LOG_TEXT_TAGGED(LOGGER_VERBOSE_WARNING, (tag), __VA_ARGS__)
+#define LOG_ERROR(tag, ...) LOG_TEXT_TAGGED(LOGGER_VERBOSE_ERROR, (tag), __VA_ARGS__)
+#define LOG_FATAL(tag, ...) LOG_TEXT_TAGGED(LOGGER_VERBOSE_FATAL, (tag), __VA_ARGS__)
+#else  // LOG_TAG_STYLE
 #define LOG_INFO(...)                                                                    \
   LOG_TEXT(LOGGER_VERBOSE_INFO, __VA_ARGS__)  
 #define LOG_DEBUG(...)                                                      \
@@ -276,6 +292,7 @@
   LOG_TEXT(LOGGER_VERBOSE_ERROR, __VA_ARGS__)  
 #define LOG_FATAL(...)                                                      \
   LOG_TEXT(LOGGER_VERBOSE_FATAL, __VA_ARGS__)  
+#endif  // LOG_TAG_STYLE
 
 
 #define LOG_BINARY_INFO(p, l)                                           \
@@ -381,42 +398,53 @@
 
 #define LOG_SET_CURRENT_THREAD_NAME(name) logging::detail::utils::set_current_thread_name(name)
 
-// Logger instance definition macro
 #if LOG_SHARED
-#  define DEFINE_LOGGER(on_create_fn)                                                 \
-    logging::logger_singleton_interface<logging::logger_interface>* logging::_logger( \
-    new logging::singleton<logging::logger_interface, logging::detail::logger>( \
-      (on_create_fn), \
-      &logging::logger_interface::ref, \
-      &logging::logger_interface::deref,          \
-      &logging::logger_interface::ref_counter,                                     \
-      (logging::logger_interface*)logging::detail::shared_obj::try_find_shared_object(0), \
-      false))
+#  define LOG_FIND_SHARED_LOGGER_FN (&logging::detail::find_shared_logger)
 #else  // LOG_SHARED
-#  define DEFINE_LOGGER(on_create_fn)                                                              \
-    logging::logger_singleton_interface<logging::logger_interface>* logging::_logger( \
-    new logging::singleton<logging::logger_interface, logging::detail::logger>( \
-      (on_create_fn), \
-      &logging::logger_interface::ref, \
-      &logging::logger_interface::deref,          \
-      &logging::logger_interface::ref_counter,                                     \
-      NULL, \
-      false))
-
+#  define LOG_FIND_SHARED_LOGGER_FN NULL
 #endif  // LOG_SHARED
+
+// Logger instance definition macro, once per module (exe, dll, so).
+// on_create_fn(logger) runs when this module creates the logger, it is not
+// called when the module uses the shared logger of another module.
+// Everything here is constant-initialized: the logger works in static
+// constructors of the module, and after the module's static destruction
+// LOG_* calls go to the null logger.
+#define DEFINE_LOGGER(on_create_fn)                                                                \
+  static logging::detail::module_singleton_storage<logging::logger_interface, logging::detail::logger> \
+      logging_module_singleton_((on_create_fn), LOG_FIND_SHARED_LOGGER_FN);                        \
+  logging::logger_singleton_interface<logging::logger_interface>* logging::_logger =               \
+      &logging_module_singleton_.value;                                                            \
+  static logging::detail::module_holder<logging::logger_interface, logging::detail::logger>         \
+      logging_module_holder_(&logging_module_singleton_.value)
 
 
 #define DEFINE_LOGGER_DEFAULT() \
-  void __OnLoggerCreatedHandler(logging::logger_interface* log) { \
-    if(log) log->register_plugin_factory(new logging::logger_register_builtin_plugin_factory()); \
+  static void __OnLoggerCreatedHandler(logging::logger_interface* log) { \
+    if(log) log->register_plugin_factory(logging::builtin_plugin_factory()); \
   } \
   DEFINE_LOGGER(&__OnLoggerCreatedHandler)
+
+// Same as DEFINE_LOGGER, and this module's logger becomes the shared one
+// (LOG_SHARED), even if another module has created and used a logger before.
+// Use it in the executable. Without LOG_SHARED it equals DEFINE_LOGGER.
+#define DEFINE_LOGGER_OWNER(on_create_fn) \
+  DEFINE_LOGGER(on_create_fn); \
+  static logging::detail::owner_claim logging_module_owner_claim_(&logging_module_singleton_.value)
+
+#define DEFINE_LOGGER_OWNER_DEFAULT() \
+  static void __OnLoggerCreatedHandler(logging::logger_interface* log) { \
+    if(log) log->register_plugin_factory(logging::builtin_plugin_factory()); \
+  } \
+  DEFINE_LOGGER_OWNER(&__OnLoggerCreatedHandler)
 
 
 #else /*defined(LOG_CPP) && (!LOG_USE_DLL || defined(LOG_THIS_IS_DLL))*/
 
 #define DEFINE_LOGGER(...)
 #define DEFINE_LOGGER_DEFAULT()
+#define DEFINE_LOGGER_OWNER(...)
+#define DEFINE_LOGGER_OWNER_DEFAULT()
 
 #define LOG_SET_CURRENT_THREAD_NAME(name) __c_logger_set_current_thread_name(LOGOBJ_GET_DEFAULT_LOGGER(), name)
 

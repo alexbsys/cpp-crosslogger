@@ -9,22 +9,16 @@ set (SOURCE_FILES
   "${CMAKE_CURRENT_SOURCE_DIR}/../logger_host/logger.cc"
 )
 
-include_directories("${CMAKE_CURRENT_SOURCE_DIR}"
-                    "${CMAKE_CURRENT_SOURCE_DIR}/../../include"
-)
-
-add_compile_definitions(LOGGERDLL_LIBRARY=1 LOG_THIS_IS_DLL=1 LOG_DLL_NAME="logger_dll")
-
-if(MSVC)
-  set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} /DEF:${CMAKE_CURRENT_SOURCE_DIR}\\logger_dll.def")
-#  add_compile_options(/wd4250 /wd4437 /wd5045 /wd4548 /wd4710 /wd4711 /wd4371 /wd4996 /MT /Zi)
-  set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} /MT /Zi")
-endif()
-
+# The logger for LOG_USE_DLL clients (see logger_host). The C runtime follows
+# CMAKE_MSVC_RUNTIME_LIBRARY.
 add_library(logger_dll SHARED ${SOURCE_FILES})
 
+target_link_libraries(logger_dll PRIVATE logger_interface)
+target_include_directories(logger_dll PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_definitions(logger_dll PRIVATE LOGGERDLL_LIBRARY=1 LOG_THIS_IS_DLL=1 LOG_USE_DLL=1)
+
 if(MSVC)
-  SET_TARGET_PROPERTIES(logger_dll PROPERTIES LINK_FLAGS "/DEF:${CMAKE_CURRENT_SOURCE_DIR}\\logger_dll.def")
+  set_target_properties(logger_dll PROPERTIES LINK_FLAGS "/DEF:${CMAKE_CURRENT_SOURCE_DIR}\\logger_dll.def")
 endif()
 
 set_target_properties(logger_dll PROPERTIES POSITION_INDEPENDENT_CODE ON)

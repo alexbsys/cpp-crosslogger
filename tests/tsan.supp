@@ -1,0 +1,7 @@
+# ThreadSanitizer suppressions for the test suite (TSAN_OPTIONS=suppressions=tests/tsan.supp).
+#
+# The dll loader replaces the exported entry slots (__c_logger_*) once, with an
+# atomic store. Consumers read them through the logging macros as plain
+# function pointers (frozen ABI); the old and the new value are both valid.
+race:switch_to_library
+race:switch_to_noops

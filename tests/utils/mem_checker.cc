@@ -46,6 +46,7 @@ int64_t MemChecker::GetCurrentUsage() const {
 #ifdef PDETECT_PLATFORM_WINDOWS
   _CrtMemState state_now;
   _CrtMemState state_diff;
+  (void)state_now;  // the CRT debug calls are empty macros in release builds
   _CrtMemCheckpoint(&state_now);
   int diff_result = _CrtMemDifference(&state_diff, &mem_state_, &state_now);
 
@@ -74,6 +75,7 @@ MemChecker::~MemChecker() {
 #ifdef PDETECT_PLATFORM_WINDOWS
   _CrtMemState state_now;
   _CrtMemState state_diff;
+  (void)state_now;
   _CrtMemCheckpoint(&state_now);
   diff_result = _CrtMemDifference(&state_diff, &mem_state_, &state_now);
   allocated_mem = static_cast<int64_t>(state_diff.lSizes[1]);

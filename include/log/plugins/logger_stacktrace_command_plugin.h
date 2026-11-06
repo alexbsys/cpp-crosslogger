@@ -40,11 +40,7 @@ public:
     if (cmd_id != kStacktraceCommandId)
       return false;
 
-#ifdef LOG_PLATFORM_WINDOWS
     detail::runtime_debugging::get_current_stack_trace_string(&out_result, &config_sym_path_, 0);
-#else /*LOG_PLATFORM_WINDOWS*/
-    detail::runtime_debugging::get_current_stack_trace_string(&out_result, 0);
-#endif /*LOG_PLATFORM_WINDOWS*/
     return true;
   }
 

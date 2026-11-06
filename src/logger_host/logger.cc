@@ -25,6 +25,8 @@
 #include <log/logger.h>
 #include <log/plugins/logger_register_builtin_plugin.h>
 
+#include <stdlib.h>
+
 
 #if !LOG_USE_DLL || defined(LOG_THIS_IS_DLL)
 
@@ -38,12 +40,12 @@ DEFINE_LOGGER(&on_logger_created_fn);
 
 #ifndef LOG_PLATFORM_WINDOWS
 extern "C"
-void __cxa_pure_virtual() {}
+void __cxa_pure_virtual() { abort(); }
 #endif //LOG_PLATFORM_WINDOWS
 
 void on_logger_created_fn(logging::logger_interface* log) {
   if (log) {
-    log->register_plugin_factory(new logging::logger_register_builtin_plugin_factory());
+    log->register_plugin_factory(logging::builtin_plugin_factory());
   }
 }
 
@@ -62,19 +64,8 @@ void* c_logger_get_logger_internal() {
 
 extern "C"
 void __c_logger_shutdown() {
-  if (!logging::_logger)
-    return;
-
-  if (logging::_logger->get()) {
-    logging::_logger->release();
-  }
-
-  logging::logger_singleton_interface<logging::logger_interface>* singleton = logging::_logger;
-  logging::_logger = nullptr;
-
-  if (singleton) {
-    delete singleton;
-  }
+  // final: later calls reach the null logger
+  if (logging::_logger) logging::_logger->release();
 }
 
 extern "C"
@@ -120,7 +111,7 @@ unsigned int c_logger_get_version(void* logobj) {
 }
 
 extern "C"
-unsigned int c_logger_is_master(void* logobj) {
+int c_logger_is_master(void* logobj) {
   void* log_interface_vptr = logobj ? logobj : c_logger_get_logger_internal();
   logging::logger_interface* logi = reinterpret_cast<logging::logger_interface*>(log_interface_vptr);
 
@@ -281,7 +272,7 @@ void __c_logger_flush(void* logobj) {
   if (!logi)
     return;
 
-  logi->flush(false);
+  logi->flush(true);  // as LOG_FLUSH in-process: written when it returns
   c_logger_deref(reinterpret_cast<void*>(logi));
 }
 
