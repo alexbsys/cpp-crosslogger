@@ -434,6 +434,7 @@ public:
       const mach_header_64* header = (mach_header_64*) _dyld_get_image_header(i);
       if (!header)
         continue;
+      const intptr_t slide = _dyld_get_image_vmaddr_slide(i);
 
       if (header->magic == MH_MAGIC_64) {
         last_mod_addr = ((intptr_t)header) + sizeof(*header) + header->sizeofcmds;
@@ -454,8 +455,8 @@ public:
           struct segment_command* ss = (struct segment_command*)lc;
 
           if (!strcmp(ss->segname, "__TEXT")) {
-            intptr_t base_seg_addr = ss->vmaddr;
-            if (base_seg_addr == 0)
+            intptr_t base_seg_addr = ss->vmaddr + slide;
+            if (ss->vmaddr == 0)
               base_seg_addr = (intptr_t)header;
 
             intptr_t last_seg_addr = base_seg_addr + ss->vmsize;
@@ -468,8 +469,8 @@ public:
           struct segment_command_64* ss = (struct segment_command_64*)lc;
 
           if (!strcmp(ss->segname, "__TEXT")) {
-            intptr_t base_seg_addr = ss->vmaddr;
-            if (base_seg_addr == 0)
+            intptr_t base_seg_addr = ss->vmaddr + slide;
+            if (ss->vmaddr == 0)
               base_seg_addr = (intptr_t)header;
 
             intptr_t last_seg_addr = base_seg_addr + ss->vmsize;
